@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: EditorGatewayServer
+
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${CLIENT_ID}
+            client-secret: ${CLIENT_SECRET}
+            scope: openid, profile, email
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          google:
+            user-name-attribute: sub   # keep Google "sub" as the principal key
+  cloud:
+    gateway:
+      default-filters:
+        - TokenRelay
+
+server:
+  port: 8800
+
+

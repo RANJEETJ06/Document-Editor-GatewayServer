@@ -18,8 +18,18 @@ spring:
     gateway:
       default-filters:
         - TokenRelay
-
+  codec:
+    max-in-memory-size: 50MB
 server:
   port: 8800
 
-
+logging:
+  level:
+    org:
+      springframework:
+        cloud:
+          gateway: DEBUG
+        web:
+          reactive:
+            function:
+              client: DEBUG

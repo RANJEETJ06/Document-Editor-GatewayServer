@@ -23,6 +23,11 @@ public class GlobalUserFilter implements GlobalFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
+            exchange.getResponse().setStatusCode(org.springframework.http.HttpStatus.OK);
+            return exchange.getResponse().setComplete();
+        }
+
         return exchange.getPrincipal()
                 .filter(principal -> principal instanceof OAuth2AuthenticationToken)
                 .cast(OAuth2AuthenticationToken.class)
@@ -33,23 +38,17 @@ public class GlobalUserFilter implements GlobalFilter {
                     String name = oauth2User.getAttribute("name");
                     String sub = oauth2User.getAttribute("sub");
 
-                    // Debug log
-                    System.out.println("[GlobalUserFilter] OAuth2 User: " + email + ", " + name + ", " + sub);
-
-                    // Ensure user exists in user-service (POST /api/users)
+                    // Ensure user exists in user-service
                     return webClient.post()
                             .uri("/api/users")
                             .header("X-User-Email", email != null ? email : "")
                             .header("X-User-Name", name != null ? name : "")
                             .header("X-User-GoogleSub", sub != null ? sub : "")
                             .retrieve()
-                            .bodyToMono(Object.class) // replace Object.class with UserResponse if you have one
-                            .doOnNext(user -> System.out.println("[GlobalUserFilter] User ensured: " + user))
-                            .doOnError(err -> System.err.println("[GlobalUserFilter] User creation failed: " + err.getMessage()))
+                            .bodyToMono(Object.class)
                             .onErrorResume(err -> Mono.empty())
                             .defaultIfEmpty(new Object())
                             .flatMap(user -> {
-                                // Mutate headers for downstream services
                                 ServerWebExchange mutatedExchange = exchange.mutate()
                                         .request(builder -> builder
                                                 .headers(httpHeaders -> {
@@ -57,16 +56,12 @@ public class GlobalUserFilter implements GlobalFilter {
                                                     httpHeaders.set("X-User-Name", name != null ? name : "");
                                                     httpHeaders.set("X-User-GoogleSub", sub != null ? sub : "");
                                                 })
-                                                // Force POST only for /upload endpoints
-                                                .method(exchange.getRequest().getURI().getPath().contains("/upload")
-                                                        ? HttpMethod.POST
-                                                        : exchange.getRequest().getMethod())
                                         )
                                         .build();
-
                                 return chain.filter(mutatedExchange);
                             });
                 })
-                .switchIfEmpty(chain.filter(exchange)); // If not authenticated, just continue
+                .switchIfEmpty(chain.filter(exchange));
     }
+
 }
